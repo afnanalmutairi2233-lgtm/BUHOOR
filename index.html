@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUHOOR | بُحور</title>
+<style>
+:root{--navy:#19313d;--gold:#b68b55;--gold-light:#c49a66;--ink:#17232a;--muted:#777;--line:#dedede;--paper:#fff;--green:#08a84b}
+*{box-sizing:border-box}
+body{margin:0;background:#f7f7f7;color:var(--ink);font-family:Tahoma,Arial,sans-serif}
+main{width:min(720px,calc(100% - 24px));margin:12px auto 28px}
+.panel{background:var(--navy);color:#fff;border-radius:12px;padding:12px 11px 11px}
+.head{padding:0 1px 12px;border-bottom:1px solid rgba(255,255,255,.28);margin-bottom:17px}
+.brand{font-weight:800;font-size:18px;margin-bottom:8px}
+.subtitle{font-size:12px;color:#d6dfe3}
+label{display:block;font-size:14px;font-weight:700;margin:0 0 10px}
+textarea{display:block;width:100%;height:46px;min-height:46px;resize:vertical;border:0;border-radius:8px;background:#fff;color:#28343a;padding:12px;font:15px Tahoma,Arial,sans-serif;outline:none}
+textarea:focus{box-shadow:0 0 0 2px var(--gold-light)}
+button{width:100%;margin-top:7px;border:0;border-radius:8px;background:var(--gold);color:white;padding:11px 14px;font:700 14px Tahoma;cursor:pointer}
+button:hover{background:var(--gold-light)}
+button:disabled{opacity:.65;cursor:wait}
+.tools{display:flex;gap:8px;margin-top:7px}
+.tools button{width:auto;flex:1;margin:0;background:rgba(255,255,255,.12);font-size:12px;padding:8px}
+.tools button:hover{background:rgba(255,255,255,.2)}
+.status{font-size:12px;color:#d5dfe3;min-height:16px;margin-top:9px}
+.result{display:none;padding:10px 2px 0}
+.note{font-size:11px;color:#888;margin:8px 0 5px}
+.winner{font-size:18px;font-weight:800;color:var(--green);margin:7px 0}
+.explain{font-size:12px;color:#777;margin-bottom:10px}
+.list-title{font-size:14px;font-weight:700;margin:12px 0 8px}
+.rows{display:grid;gap:10px}
+.meter-row{display:grid;grid-template-columns:1fr 1fr 42px;align-items:center;gap:10px;font-size:12px}
+.meter-row .name{color:#343434}
+.track{height:6px;background:#eee;border-radius:20px;overflow:hidden}
+.fill{height:100%;background:var(--gold);border-radius:20px}
+.pct{text-align:left;direction:ltr;color:#444;font-variant-numeric:tabular-nums}
+.disclaimer{font-size:11px;color:#888;line-height:1.7;margin-top:14px}
+@media(max-width:430px){main{margin-top:8px}.panel{padding:11px}.meter-row{grid-template-columns:1fr 1fr 38px;gap:7px}}
+</style>
+</head>
+<body>
+<main>
+  <section class="panel">
+    <div class="head">
+      <div class="brand">BUHOOR | بُحور</div>
+      <div class="subtitle">نظام ذكي لتصنيف بحور الشعر العربي</div>
+    </div>
+    <label for="verse">أدخل بيت الشعر هنا</label>
+    <textarea id="verse" maxlength="300" placeholder="قفا نبك من ذكرى حبيب ومنزل"></textarea>
+    <button id="analyze">تحليل البيت</button>
+    <div class="tools">
+      <button id="example" type="button">إدراج مثال</button>
+      <button id="clear" type="button">مسح النص</button>
+    </div>
+    <div class="status" id="status" role="status">أدخل بيتاً شعرياً ثم اضغط تحليل البيت</div>
+  </section>
+
+  <section class="result" id="result" aria-live="polite">
+    <div class="note">نتيجة مستخرجة من نموذج BiLSTM المدرّب</div>
+    <div class="winner" id="winner"></div>
+    <div class="explain">أعلى تصنيف بحسب درجات النموذج</div>
+    <div class="list-title">أفضل 5 درجات</div>
+    <div class="rows" id="rows"></div>
+    <div class="disclaimer">النسب تمثل درجات Softmax التي ينتجها النموذج، وليست ضماناً لصحة الوزن العروضي. قد تتأثر النتيجة بسلامة كتابة البيت وبوجود الزحافات والعلل.</div>
+  </section>
+</main>
+<script>
+const verse=document.getElementById('verse');
+const analyze=document.getElementById('analyze');
+const statusText=document.getElementById('status');
+const result=document.getElementById('result');
+const rows=document.getElementById('rows');
+
+document.getElementById('example').addEventListener('click',()=>{
+  verse.value='قفا نبك من ذكرى حبيب ومنزل';
+  result.style.display='none';
+  statusText.textContent='تم إدراج المثال. اضغط تحليل البيت.';
+});
+document.getElementById('clear').addEventListener('click',()=>{
+  verse.value=''; result.style.display='none';
+  statusText.textContent='أدخل بيتاً شعرياً ثم اضغط تحليل البيت';
+  verse.focus();
+});
+analyze.addEventListener('click',async()=>{
+  const text=verse.value.trim();
+  if(!text){statusText.textContent='فضلاً أدخل بيت الشعر أولاً.';verse.focus();return;}
+  analyze.disabled=true; analyze.textContent='جارٍ التحليل...';
+  statusText.textContent='يرسل النص إلى نموذج التصنيف...';
+  result.style.display='none';
+  try{
+    const response=await fetch('/api/predict',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({verse:text})
+    });
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||'تعذر تحليل البيت.');
+    document.getElementById('winner').textContent='البحر '+data.winner;
+    rows.innerHTML=data.top5.map(item=>`
+      <div class="meter-row">
+        <span class="name">${escapeHtml(item.name)}</span>
+        <div class="track"><div class="fill" style="width:${Math.max(0,Math.min(100,item.probability))}%"></div></div>
+        <span class="pct">${item.probability.toFixed(1)}%</span>
+      </div>`).join('');
+    result.style.display='block';
+    statusText.textContent='اكتمل التحليل باستخدام النموذج.';
+  }catch(err){
+    statusText.textContent=err.message+' تأكد أن app.py يعمل.';
+  }finally{
+    analyze.disabled=false;analyze.textContent='تحليل البيت';
+  }
+});
+function escapeHtml(value){
+  return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>

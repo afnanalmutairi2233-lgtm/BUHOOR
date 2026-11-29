@@ -1,0 +1,41 @@
+# Python virtual environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+
+# Data and archives
+data/
+datasets/
+*.csv
+*.tsv
+*.jsonl
+*.zip
+*.tar
+*.tar.gz
+
+# Generated model artifacts; keep the required inference checkpoint
+*.pt
+!buhoor_bilstm.pt
+*.pth
+*.ckpt
+*.onnx
+checkpoints/
+models/
+
+# Preserve the source instructions locally; publish the professional README instead
+README.txt
